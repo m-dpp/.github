@@ -1,3 +1,6 @@
+![mDPP](img/header-image.png)
+
+
 # Molecular Digital Product Passport (mDPP)
 
 This is a research project exploring **verifiable textile Digital Product Passports**, where the
