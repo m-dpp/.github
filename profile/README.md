@@ -21,7 +21,7 @@ implementation:
 |---|---|
 | **[dpp-app](https://github.com/m-dpp/dpp-app)** | A **reference implementation** of a Digital Product Passport (textiles). Holds product identity and generic attributes. Deliberately agnostic of composition: it is *a* worked DPP for the extension to attach to, **not** a canonical "core". | 
 | **[mdpp-app](https://github.com/m-dpp/m-dpp-app)** | The **molecular extension** — the project's actual contribution. Composition claims (declared vs. analysed), laboratory tests, the fibre taxonomy, and the declared-vs-evidenced comparison. Designed to extend any compliant DPP by referencing products via their GS1 identifier. |
-| **[passport-app]([#](https://github.com/m-dpp/passport-app))** | The **public viewer**. Resolves a scanned identifier, merges DPP + mDPP data and verified claims, and renders an audience-appropriate passport. |
+| **[passport-app](https://github.com/m-dpp/passport-app)** | The **public viewer**. Resolves a scanned identifier, merges DPP + mDPP data and verified claims, and renders an audience-appropriate passport. |
 
 The separation is intentional: `dpp-app` stays generic, `mdpp-app` is the reusable
 molecular layer, and `passport-app` is the audience-facing surface. A convenience *facade*
