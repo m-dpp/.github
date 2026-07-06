@@ -1,4 +1,4 @@
-![mDPP](img/header-image.png)
+![mDPP](../banner.png)
 
 
 # Molecular Digital Product Passport (mDPP)
