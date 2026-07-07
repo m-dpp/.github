@@ -19,14 +19,12 @@ implementation:
 
 | Repository | Role |
 |---|---|
-| **[dpp-app](https://github.com/m-dpp/dpp-app)** | A **reference implementation** of a Digital Product Passport (textiles). Holds product identity and generic attributes. Deliberately agnostic of composition: it is *a* worked DPP for the extension to attach to, **not** a canonical "core". | 
+| **[dpp-app](https://github.com/m-dpp/dpp-app)** | A **reference implementation** of a Digital Product Passport (textiles). Holds product identity and generic attributes. Deliberately agnostic of composition: it is *a* reference DPP used to demonstrate how the mDPP system can be integrated.
 | **[mdpp-app](https://github.com/m-dpp/m-dpp-app)** | The **molecular extension** — the project's actual contribution. Composition claims (declared vs. analysed), laboratory tests, the fibre taxonomy, and the declared-vs-evidenced comparison. Designed to extend any compliant DPP by referencing products via their GS1 identifier. |
 | **[passport-app](https://github.com/m-dpp/passport-app)** | The **public viewer**. Resolves a scanned identifier, merges DPP + mDPP data and verified claims, and renders an audience-appropriate passport. |
 
-The separation is intentional: `dpp-app` stays generic, `mdpp-app` is the reusable
-molecular layer, and `passport-app` is the audience-facing surface. A convenience *facade*
-(one call that fans out to both services by namespace) is planned as a later, additive layer
-— the services never depend on each other directly.
+The separation is intentional: `dpp-app` stays generic, `mdpp-app` is the reusable molecular layer, and `passport-app` is the audience-facing surface. A convenience *facade*
+(one call that fans out to both services by namespace) is planned as a later stage.
 
 ## How we model granularity
 
@@ -42,10 +40,10 @@ Model      — the design           (GS1 GMN, AI 8013)
 
 Each level is identified the way GS1 and the ESPR prescribe:
 
-- **Variant → GTIN.** The GTIN is the *Unique Product Identifier (UPI)* — a sellable trade
+- **Variant → GTIN.** The GTIN is the *Unique Product Identifier (UPI)*; a sellable trade
   item. Colour/size differences each get their own GTIN.
 - **Batch → GTIN + lot (AI 10)** and **Item → GTIN + serial (AI 21)**. Batch and serial are
-  *qualifiers of the GTIN*, not standalone identifiers — a lot number is only unique within
+  *qualifiers of the GTIN*, not standalone identifiers; a lot number is only unique within
   its GTIN.
 - **Economic operator → Party GLN (UOI, AI 417)** and **facility → Location GLN (UFI, AI 414)**
   — two distinct identifiers, kept as separate properties even though both are GLNs by format.
@@ -57,7 +55,7 @@ The **GS1-in-Europe** guidance (*GS1 Standards enabling the EU DPP*, v2.2) maps 
 GTIN / GTIN+lot / GTIN+serial and endorses expressing them as a **GS1 Digital Link** structured
 path (`/01/{gtin}/10/{lot}/21/{serial}`).
 
-The **CIRPASS-2 EU DPP Core Ontology** models granularity more loosely: a single `Product`
+The **CIRPASS-2 EU DPP Core Ontology** models granularity more loosely, at least at the time of writing: a single `Product`
 class with a three-valued `granularity` tag (`model` / `batch` / `item`), and *no* dedicated
 lot or serial properties. It deliberately defers the per-level identifier rules to the future
 delegated acts and to implementers.
@@ -66,7 +64,7 @@ We take the **more explicit path**: four distinct entities, each with its *requi
 and its own attributes. This is a conscious implementation-layer specialisation of the space
 the core ontology leaves open: it lets us validate ("a batch must have a lot", "an item must
 have a serial") rather than merely declare a level. For interoperability, each of our levels
-maps onto the CIRPASS-2 `Product` + `granularity` representation at the serialization boundary,
+can be mappped onto the CIRPASS-2 `Product` + `granularity` representation at the serialization boundary,
 reusing the standard's `GTIN` term and extending with `mdpp:` terms (`lot`, `serial`, the four
 classes) only where the core has genuine gaps.
 
