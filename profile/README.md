@@ -13,18 +13,40 @@ HAN (molecular laboratory) and industry partners.
 
 ## The system in a nutshell
 
-mDPP is built as **three independent, composable services**, so that the molecular
-verification layer can attach to *any* compliant DPP rather than being locked to one
-implementation:
+mDPP is built as **independent, composable services**, so that the molecular verification
+layer can attach to *any* compliant DPP rather than being locked to one implementation.
+Three of them are applications; two are shared infrastructure.
 
 | Repository | Role |
 |---|---|
-| **[dpp-app](https://github.com/m-dpp/dpp-app)** | A **reference implementation** of a Digital Product Passport (textiles). Holds product identity and generic attributes. Deliberately agnostic of composition: it is *a* reference DPP used to demonstrate how the mDPP system can be integrated.
+| **[dpp-app](https://github.com/m-dpp/dpp-app)** | A **reference implementation** of a Digital Product Passport (textiles). Holds product identity and generic attributes. Deliberately agnostic of composition: it is *a* reference DPP used to demonstrate how the mDPP system can be integrated. |
 | **[mdpp-app](https://github.com/m-dpp/m-dpp-app)** | The **molecular extension** — the project's actual contribution. Composition claims (declared vs. analysed), laboratory tests, the fibre taxonomy, and the declared-vs-evidenced comparison. Designed to extend any compliant DPP by referencing products via their GS1 identifier. |
 | **[passport-app](https://github.com/m-dpp/passport-app)** | The **public viewer**. Resolves a scanned identifier, merges DPP + mDPP data and verified claims, and renders an audience-appropriate passport. |
+| **[m-dpp-identity](https://github.com/m-dpp/m-dpp-identity)** | The **shared identity service**. Organisations, the people who act for them, the memberships linking the two, and the roles an organisation holds. Backend only: every service resolves each request's principal here, and its admin screens are shared components rendered by the applications. |
+| **[m-dpp-common](https://github.com/m-dpp/m-dpp-common)** | The **shared library** — not an application. GS1 identifier validation, database plumbing, the access-control engine, the identity client, and the admin UI components (design system, attribute editor, organisation and user management) that every service renders identically. It imports no application and stays entity-agnostic. |
 
-The separation is intentional: `dpp-app` stays generic, `mdpp-app` is the reusable molecular layer, and `passport-app` is the audience-facing surface. A convenience *facade*
-(one call that fans out to both services by namespace) is planned as a later stage.
+The separation is intentional: `dpp-app` stays generic, `mdpp-app` is the reusable molecular
+layer, and `passport-app` is the audience-facing surface. A convenience *facade* (one call
+that fans out to both services by namespace) is planned as a later stage.
+
+Services share standards and the shared library, and otherwise **do not call one another at
+runtime** — `mdpp-app` holds no client, URL or configuration naming `dpp-app`, which is what
+lets it attach to a third party's passport. There is one deliberate exception: both
+applications call `m-dpp-identity`. It is *infrastructure*, in the same category as the
+database or an identity provider, and depending on it does not make either application depend
+on the other.
+
+### Why identity is a service of its own
+
+It is the one thing every service needs and none of them owns. Each application used to keep
+its own copy of the organisations and users, kept in step by hand. The same company existed
+twice under two different internal identifiers; a person authorised in one service could be
+silently anonymous in the other, and the symptom — a perfectly valid manufacturer finding that
+declaring was refused — pointed at the wrong cause entirely.
+
+Consolidating it gives **one organisation identifier, system-wide**: a membership grants access
+in every service at once, an operator identifier on a product means the same thing as the one
+on a laboratory test, and switching which organisation you act for switches it everywhere.
 
 ## How we model granularity
 
@@ -60,13 +82,24 @@ class with a three-valued `granularity` tag (`model` / `batch` / `item`), and *n
 lot or serial properties. It deliberately defers the per-level identifier rules to the future
 delegated acts and to implementers.
 
-We take the **more explicit path**: four distinct entities, each with its *required* identifier
-and its own attributes. This is a conscious implementation-layer specialisation of the space
-the core ontology leaves open: it lets us validate ("a batch must have a lot", "an item must
-have a serial") rather than merely declare a level. For interoperability, each of our levels
-can be mappped onto the CIRPASS-2 `Product` + `granularity` representation at the serialization boundary,
-reusing the standard's `GTIN` term and extending with `mdpp:` terms (`lot`, `serial`, the four
-classes) only where the core has genuine gaps.
+We model the ladder **explicitly** but store it as a **single `Product` entity**, whose level
+is *derived from the GS1 identifier* rather than declared alongside it. A path containing
+`/10/` is a batch; one containing `/21/` is an item; the structure of the identifier is what
+makes it so.
+
+This began as four distinct entities, one per level, and the collapse to one was a deliberate
+correction. Keeping the level *derivable* retains the validation the four-entity design was
+meant to buy — "a batch must have a lot" holds by construction, because a lot is what makes it
+a batch — while removing four near-duplicate tables and the problems that came with them
+(polymorphic references, access rules fragmented per level, and inheritance rules that stopped
+applying when an attribute was inherited across a level boundary).
+
+The result sits closer to CIRPASS-2 than our first design did, and goes one step further: a
+stored `granularity` tag is redundant when the identifier already carries it, and a redundant
+field is a field that can disagree with the truth. For interoperability each level still maps
+onto the CIRPASS-2 `Product` + `granularity` representation at the serialization boundary,
+reusing the standard's `GTIN` term and extending with `mdpp:` terms (`lot`, `serial`) only
+where the core has genuine gaps.
 
 Semantics are expressed in **JSON-LD** (anchored to schema.org + GS1 Web Vocabulary + the
 CIRPASS-2 `eudpp` vocabulary), with an approach inspired by the **SHACL** shapes for validation, that is the direction the DPP
@@ -89,13 +122,16 @@ Concretely:
   simplification appropriate to the MVP. If additive data is genuinely needed, it is the
   responsibility of the data author to assert it at the right level. Accumulation may return
   later for specific cases such as lifecycle events.
-- A three-state model is retained: **value present** (use it) / **absent** (keep walking up) /
-  **explicitly not-applicable** (stop, no value: blocks an inherited value from above).
+- Two states are implemented: **value present** (use it) and **absent** (keep walking up). A
+  third — **explicitly not-applicable**, blocking an inherited value from above — is designed
+  but deliberately deferred: it requires storing a tombstone rather than simply omitting a key,
+  and no demonstrator case has yet needed it.
 
-Technically this is **not object-oriented class inheritance** — Model/Variant/Batch/Item are
-not classes extending one another. They are row-level instances linked by foreign keys, and
+Technically this is **not object-oriented class inheritance** — the four levels are not classes
+extending one another. They are rows in a single table linked by a self-referencing parent, and
 "inheritance" is a runtime walk up those links (a delegation, chain-of-responsibility pattern,
-closer to how CSS resolves a property up the DOM than to `class B extends A`).
+closer to how CSS resolves a property up the DOM than to `class B extends A`). The link is
+*structural* — "part of" — and never a way to reuse attributes between unrelated products.
 
 ## Access control (roles & attribute-level visibility)
 
@@ -103,25 +139,37 @@ Not every actor should see, or edit every field of a passport. Access control op
 **two layers**:
 
 1. **Resource-level gate** — can a given role perform an operation (`list` / `read` /
-   `create` / `update` / `delete`) on a resource type (`models`, `variants`, `batches`,
-   `items`, `operators`) at all.
+   `create` / `update` / `delete`) on a resource type at all. Each service governs its own:
+   `products` in the reference DPP; `declarations`, `tests` and `fibre_nodes` in the molecular
+   extension; `organisations` and `subjects` in the identity service.
 2. **Attribute-level filter** — within an allowed response, which individual `attrs` keys are
-   readable or writable for that role. Unreadable keys are stripped from responses; unwritable
-   keys are stripped from write payloads before persistence.
+   readable or writable for that role. Unreadable keys are stripped from responses; a write
+   naming a key the role may not write is **rejected**, never silently trimmed — returning
+   success for a write that did not happen is worse than refusing it.
 
-Roles follow the **JRC five-tier** model: `public`, `end_user_professional`, `recycler`
-(end-of-life operator), `supply_chain_professional`, and `authority`. This mirrors the
+Roles extend the **JRC five-tier** model — `public`, `end_user_professional`, `recycler`
+(end-of-life operator), `supply_chain_professional`, `authority` — with the two the domain
+needs (`economic_operator`, `laboratory`) and two levels of administration. This mirrors the
 public-vs-restricted split the GS1-in-Europe guidance describes: product descriptions open to
-all, commercially sensitive data restricted, and keeps roles as **configuration**, so they
-adapt as the EU access model (CEN/CENELEC JTC 24) is finalised.
+all, commercially sensitive data restricted, and keeps roles as **configuration** — stored
+records, addable at runtime — so they adapt as the EU access model (CEN/CENELEC JTC 24) is
+finalised.
 
-Permissions are managed through an **admin dashboard** (a role × operation matrix, and a
+A role belongs to an **organisation**, not to a person: an organisation's nature *is* its roles,
+so a laboratory is simply an organisation holding `laboratory`. A person may act for several
+organisations and holds exactly one organisation's authority at a time; roles are never merged
+across them, because a principal that existed in no organisation could write in one party's
+name using a role it held only in another.
+
+Permissions are managed through a shared **admin interface** (a role × operation matrix, and a
 per-attribute read/write matrix), with attribute keys discovered dynamically from the data.
 
-> **Development notes.** The current build uses a *default-allow* policy and a stubbed
-> authenticator (role read from a request header, defaulting to a privileged role when absent).
-> These are deliberate conveniences for the prototype phase, production will move to
-> *default-deny* and real authentication (see roadmap).
+> **Development notes.** Authentication is not yet real: the subject is read from a request
+> header rather than a validated token, and replacing that is a single dependency in each
+> service. What it resolves *to* is already the production path — subject, membership,
+> organisation, roles — and an unauthenticated request resolves to `public`, **never** to a
+> privileged default. Signing in and the permission model are therefore honest today; only the
+> proof of identity is stubbed (see roadmap).
 
 ## Standards & documents this design draws on
 
@@ -138,17 +186,32 @@ per-attribute read/write matrix), with attribute keys discovered dynamically fro
 Research prototype in active development toward an MVP demonstrator. Interfaces and schemas are
 evolving and not yet stable.
 
-**Implemented:** the reference DPP identity tree (Model → Variant → Batch → Item) with
-inheritance, and role-based access control (resource-level + attribute-level).
+**Implemented:**
+
+- the **reference DPP** identity ladder (model → variant → batch → item) with attribute
+  inheritance, product ownership and transfer;
+- the **molecular extension** — versioned composition declarations, laboratory tests with
+  pull-via-ticket result ingestion, the fibre taxonomy, and the **declared-vs-evidenced
+  comparison** that is the project's contribution: per declared fibre, the legal fibre name,
+  how specifically the analysis resolved it, and the quantity gap against a tolerance
+  inherited through the taxonomy;
+- the **shared identity service** — organisations, people, memberships and roles in one place,
+  with an audit trail of who was granted what;
+- **role-based access control** at both levels, with admin interfaces for all of it.
 
 **Next steps:**
 
-- **mDPP** — the molecular extension: composition claims (declared vs. analysed), the fibre
-  taxonomy, laboratory tests, and the declared-vs-evidenced comparison. It includes the integration with the API HAN developed, aiming at get test results, querying references, and conduct an online tests when data is available.
-- **Authentication** — replace the development auth stub with real OIDC / JWT-based
+- **Laboratory integration** — connect the molecular extension to the API HAN developed, to
+  retrieve real test results and query references, and to commission tests online once the
+  data is available. A simulated laboratory exercises the full flow in the meantime.
+- **Authentication** — replace the development identity header with real OIDC / JWT-based
   authentication (aligned with the OAuth2/OIDC foundation the EU Digital Identity framework
-  builds on), and move access control to a default-deny posture.
+  builds on). The resolution path behind it is already the production one.
 - **Certified claims** — signing laboratory and manufacturer claims as verifiable credentials
-  (integrity + non-repudiation), with hash-anchoring as an optional trust layer.
-- **User interface** — data-entry and management UIs for manufacturers and recyclers, and the
-  public passport viewer.
+  (integrity + non-repudiation), with hash-anchoring as an optional trust layer. The identity
+  service already stores each organisation's public keys, rotated rather than replaced so that
+  a signature stays verifiable after the key that made it is retired.
+- **The public viewer** — `passport-app`: scan an identifier, merge the passport with its
+  molecular evidence, and render it for the audience reading it. The management interfaces for
+  manufacturers, laboratories and administrators are in place; the audience-facing surface is
+  the remaining one.
