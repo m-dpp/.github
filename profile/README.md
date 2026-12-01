@@ -204,9 +204,10 @@ evolving and not yet stable.
 - **Laboratory integration** — connect the molecular extension to the API HAN developed, to
   retrieve real test results and query references, and to commission tests online once the
   data is available. A simulated laboratory exercises the full flow in the meantime.
-- **Authentication** — replace the development identity header with real OIDC / JWT-based
-  authentication (aligned with the OAuth2/OIDC foundation the EU Digital Identity framework
-  builds on). The resolution path behind it is already the production one.
+- **Authentication** — sign-in through OpenID Connect (Keycloak; aligned with the OAuth2/OIDC
+  foundation the EU Digital Identity framework builds on) is implemented on the development
+  branch: the access token is the only identity source and the development identity header is
+  gone. What remains is bringing it to the pilot server, where it is not deployed yet.
 - **Certified claims** — signing laboratory and manufacturer claims as verifiable credentials
   (integrity + non-repudiation), with hash-anchoring as an optional trust layer. The identity
   service already stores each organisation's public keys, rotated rather than replaced so that
