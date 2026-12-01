@@ -149,7 +149,7 @@ Not every actor should see, or edit every field of a passport. Access control op
 
 Roles extend the **JRC five-tier** model — `public`, `end_user_professional`, `recycler`
 (end-of-life operator), `supply_chain_professional`, `authority` — with the two the domain
-needs (`economic_operator`, `laboratory`) and two levels of administration. This mirrors the
+needs (`economic_operator`, `laboratory`) and one for administering the platform (`platform_admin`). This mirrors the
 public-vs-restricted split the GS1-in-Europe guidance describes: product descriptions open to
 all, commercially sensitive data restricted, and keeps roles as **configuration** — stored
 records, addable at runtime — so they adapt as the EU access model (CEN/CENELEC JTC 24) is
